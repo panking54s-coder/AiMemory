@@ -21,10 +21,11 @@ Present a short proposal and wait for explicit approval.
 3. Report only evidenced boundaries and non-obvious constraints. Mark
    business restrictions, protected legacy areas, external dependencies
    and ADR approval procedures `待确认` where material and unknown.
-4. Start with root `AGENTS.md`. Confirm persistence, writer assignment,
-   single task authority (or `none`) and concrete ID lookup. Preserve the
-   team's existing tracker unless a migration is approved. Walk through a
-   sample ID without assuming an Issue or PR number.
+4. Start with root `AGENTS.md`. For “这个项目帮我记进度”, recommend local
+   `on-progress` in Git unless existing policy or preferences differ.
+   Confirm timing, writer assignment and the worktree pointer together.
+   Keep the team's single task authority (or `none`) and actual lookup.
+   Walk through a sample without assuming an Issue or PR number.
 5. List each proposed ignore rule, local writer, project skill copy or
    compatibility edit for active clients. Propose `docs/ARCHITECTURE.md`
    only with a real reader. Skip progress files and task indexes.
@@ -34,6 +35,7 @@ Present a short proposal and wait for explicit approval.
 Adapt [the template](../assets/agents-template.md) to root `AGENTS.md`.
 Keep applicable existing rules, fill the routing fields and omit unused
 pointers and comments. For local handoff, verify ignore and tracking status.
+Leave `current.json` creation to the first successful active checkpoint.
 If approved, copy the complete `handoff/` folder with its writer. Skill
 distribution alone never transfers task notes, code or data.
 

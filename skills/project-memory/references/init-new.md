@@ -10,9 +10,9 @@ Ask only unanswered questions in one short turn. Cover up to five topics that af
 2. **Tech stack, runtime environment, and irreplaceable external dependencies**.
 3. **Hard engineering invariants or explicitly rejected approaches** not yet enforced by linters/CI.
 4. **Expected minimal build/verification entry point** (for pure research, GUI, simulation, or doc repos, capture the actual verification procedure instead of fabricating shell commands).
-5. **First task and handoff preferences**. Offer replies only (`仅回复`), local notes (`同工作树`) or local plus shared delivery (`跨机器、工作树或负责人`). For persistent handoff identify the writer assignment source. For shared tasks confirm exactly where and how to look up an ID.
+5. **First task and handoff preferences**. For “这个项目帮我记进度” in a Git worktree recommend local checkpoints on meaningful progress. Offer on-request saving or replies only when preferred. For shared tasks confirm the project's existing lookup. The user need not invent task IDs.
 
-List proposed files and routing decisions. Include any ignore rule, skill copy and save mechanism. Wait for the user's answers and explicit approval before writing any file.
+List proposed files and routing decisions. Include any ignore rule, skill copy, assigned writer, timing and the worktree pointer. Wait for explicit approval before writing any file.
 
 ## Stage 2 — Minimal approved changes
 
@@ -22,4 +22,4 @@ List proposed files and routing decisions. Include any ignore rule, skill copy a
    - Include the three authority boundaries, permission isolation, subtree lookup and explicit resume. Fill the approved routing fields. Start with `reply-only` and `none` when no persistent handoff or status source has been selected. Remove generation comments and unused fields.
 2. Defer architecture docs, ADRs, knowledge files, progress files and task indexes until needed. Never bootstrap a parallel client rules file.
 3. For approved local handoff, apply the ignore and tracking checks in the main skill. If Git or a safe writer is unavailable, report the limitation and hand off by reply until prerequisites are met. Do not initialize Git or upload anything by implication.
-4. Show one resume request for the actual task. For reply-only delivery, remind the user to supply the summary next time.
+4. No placeholder tasks or pointers. After a successful first checkpoint with a valid pointer, suggest “下次说‘接着来’就行。” For reply-only delivery, remind the user to bring the summary.

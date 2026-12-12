@@ -93,6 +93,16 @@ class MemoryCheckTests(unittest.TestCase):
         self.rules.write_bytes((settings + "- Task authority: git\n").encode())
         self.assertIn("conflicting", self.run_check(success=False))
 
+    def test_checkpoint_timing_respects_persistence(self):
+        for mode, timing, ok in (("local", "on-progress", True),
+                                 ("local", "on-request", True),
+                                 ("local", "on-guess", False),
+                                 ("reply-only", "on-progress", False)):
+            with self.subTest(mode=mode, timing=timing):
+                self.rules.write_text(f"- Persistence: {mode}\n- Local checkpoints: {timing}\n",
+                                      encoding="utf-8")
+                self.run_check(success=ok)
+
     def test_real_template_and_assets_are_distributable(self):
         package = ROOT / "skills/project-memory"
         self.rules.write_bytes((package / "assets/agents-template.md").read_bytes())

@@ -14,7 +14,9 @@ and credentials. Treat up to 30 recent commits as clues.
    read-only mirrors carrying the authority and version. Map old IDs to the
    actual project, tracker or Git path. Preserve deliberate reply-only
    policies. Record local-only changes and writer assignment separately.
-   Flag conflicts without inferring completion from a draft.
+   Preserve explicit timing choices. Propose `on-progress` only when
+   suitable, without implicitly opting anyone in. Do not infer the active
+   task from file dates or completion from a draft.
 3. Compare commands, paths and architecture claims with code and CI.
    Distinguish stale docs from implementation drift. If ambiguous, retain
    the contract and mark `待裁定`.
@@ -43,7 +45,9 @@ safeguard dirty files.
 Adapt [the template](../assets/agents-template.md) using approved routing
 and existing IDs. Keep each retained pitfall traceable. Confirm one
 representative task can still be located. Distinguish static mapping from
-actual remote retrieval. Never silently overwrite active records.
+actual remote retrieval. Never silently overwrite active records. For a
+legacy draft without a valid pointer, resolve its identity with the user
+once. Set the pointer on the next approved save of that task.
 
 Report before/after route budgets, checks actually performed, remaining
 manual checks and the three-route comparison plan from the main skill.

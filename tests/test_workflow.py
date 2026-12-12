@@ -55,6 +55,32 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0 if ok else 1, result.stderr + result.stdout)
         return result.stdout
 
+    def test_fresh_conversation_resumes_without_a_user_supplied_id(self):
+        (self.project / "AGENTS.md").write_bytes(
+            b"- Persistence: `local`\n- Task authority: `none`\n"
+            b"- Local checkpoints: `on-progress`\n- Writer assignment: project owner\n")
+        data = {**self.data, "status_ref": None}
+        del data["task"]
+        result = json.loads(self.helper(self.writer, "--new", "--set-current", "--auto",
+                                        "--expected-rev", "0", data=data))
+        self.assertTrue(result["current"])
+        self.assertEqual(result["rev"], 1)
+        pointer = self.project / ".agents/local/current.json"
+        first = pointer.read_bytes()
+        current = json.loads(self.helper(self.writer, "--current"))
+        self.assertEqual(current["task"], result["task"])
+        self.assertEqual(pointer.read_bytes(), first)
+        self.helper(self.checker, "--local-task", current["task"])
+        data.update(task=current["task"], body="样例已到，下一步验证空输入。")
+        update = json.loads(self.helper(self.writer, "--task", current["task"], "--set-current",
+                                        "--expected-rev", "1", data=data))
+        self.assertEqual(update["rev"], 2)
+        self.assertEqual(json.loads(self.helper(self.writer, "--current"))["rev"], 2)
+        self.assertIn(data["body"].encode(), (self.project / current["path"]).read_bytes())
+        self.git("clone", "-q", "--no-local", ".", str(self.clone))
+        self.helper(self.writer, "--current", root=self.clone, ok=False)
+        self.assertFalse((self.clone / ".agents/local").exists())
+
     def test_local_checkpoint_invisible_in_clean_clone(self):
         (self.project / "parser.py").write_bytes(b"assert value\n")
         args = ["--task", "T-42", "--expected-rev", "0"]

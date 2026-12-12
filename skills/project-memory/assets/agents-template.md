@@ -22,22 +22,33 @@ Before editing, inspect effective rules along each target path that the client h
 <!-- Keep these English labels and backticks. Fill approved values, remove comments and omit inapplicable lines.
 Persistence options are reply-only, local, local+shared. Authority options are none, issue, draft-pr, git.
 For any active authority add the actual mapping as a separate line, e.g. "- Task lookup: T-<n> → https://github.com/OWNER/REPO/issues/<n>" or "- Task lookup: .agents/tasks/<task-id>.md".
-Omit writer assignment for reply-only. Otherwise give the assignment source, e.g. current user or the named Issue's assignee. -->
+Omit timing and assignment for reply-only. For local storage choose on-request or
+on-progress as approved and identify who assigns one writer. -->
 - Persistence: `reply-only`
 - Task authority: `none`
+- Local checkpoints: `on-request`
 - Writer assignment: <approved source or unassigned>
 
-### Resume
-Ordinary Q&A skips task drafts. Explicit resume (e.g. `继续任务 T-42，只读`) reads by ID even with no new progress. Ask for a missing or ambiguous ID. Never select the newest draft by date.
+### Everyday language
+Use intent and context. Never require special words or a task number. Questions about memory, examples and quoted notes do not trigger a save. Ordinary Q&A skips drafts. Respect “不用记” and read-only requests.
 
-1. Use the declared lookup and the supplied notes. When local drafts are enabled, also check `.agents/local/handoff/<task-id>.md` in this worktree. Treat local details as supplementary. Only the declared authority controls completion. Resolve conflicting identities before proceeding. If a record is unavailable, report the gap and recover verifiable facts only.
-2. Report notes readability, artifact availability and historical check applicability separately. Verify required edits and assets individually. Matching `HEAD` cannot prove local changes survived.
-3. Preserve `checks[].subject` as tested at run time. Confirm receipt scope, inputs and environment before reuse. With missing evidence, report a historical observation and recheck only when needed and authorized.
+- “忘了怎么用” about memory → answer in one sentence, without opening drafts. “这个项目帮我记进度” → use `project-memory` to propose any missing setup.
+- “以后都这样” or “这坑别再踩了” → propose the specific rule or lesson through `project-memory`. Obtain approval before editing lasting guidance.
+- “先到这” or “处理一下记忆” → use `handoff` once with the checkpoint policy below, then propose any durable lessons separately. Ending a conversation never closes a task.
+- “接着来” or “上次到哪了” → continue the current conversation when clear. For cross-session work use the resume steps. A recap alone is read-only.
+
+### Resume
+1. Prefer an explicit ID or link, then a uniquely identified task in the conversation. Otherwise, with local storage enabled, use the approved `handoff` helper's read-only `--current` to validate `.agents/local/current.json` against the named local note. If uncertain, ask one question about the work itself. Never scan drafts or pick the newest file.
+2. Use supplied notes and the declared lookup. Local `.agents/local/handoff/<task-id>.md` adds worktree details only. The declared authority alone controls completion. Report gaps and recover verifiable facts only.
+3. Report notes readability, artifact availability and historical check applicability separately. Verify required edits and assets individually. Matching `HEAD` cannot prove local changes survived.
+4. Preserve `checks[].subject` as tested at run time. Confirm receipt scope, inputs and environment before reuse. With missing evidence, report a historical observation and recheck only when needed and authorized.
 
 ### Checkpoints
-Use the approved project copy of `handoff` when present, otherwise the installed skill. Save once when pausing with unsaved context, a hard-to-reconstruct decision or blocker changes the next step, or a milestone check matters to the next person. Cite durable CI results only when a needed reference is missing.
+Use the approved project copy of `handoff` when present, otherwise the installed skill. With `on-progress`, save useful changes once at milestones, when a decision or blocker changes the next step, or on pause. Pass `--auto` for these implicit saves. With `on-request` or no timing choice, require a clear save request. A pause alone is insufficient in that mode. Skip unchanged notes.
 
-Respect current authorization and the selected persistence mode. Local drafts never set completion. A different worktree, machine or owner needs shared delivery. In reply-only mode, on read-only requests or when safe storage, routing or ownership is unclear, keep the old record and provide any new handoff in the reply marked `未落盘`.
+Only the assigned writer may save within current authorization. For a new local-only task let `--new` allocate an ID. Use `--set-current` when saving the active task. The pointer holds only `active_task` and `rev`. A different worktree, machine or owner needs shared delivery. With `reply-only`, read-only or unclear permissions or storage, keep the old record and label any unsaved handoff `未落盘`.
+
+At wrap-up, report the actual result and give one natural next step in the user's language. Avoid command menus.
 
 ## Pointers
 <!-- Omit any entry that does not actually exist in this repository -->

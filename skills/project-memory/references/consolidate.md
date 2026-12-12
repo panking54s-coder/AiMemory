@@ -1,7 +1,15 @@
 # Mode 4 — Consolidation, drift audit and lessons
 
-For a narrow request such as “整理这次踩坑经验”, review only the relevant
-evidence and destination. A periodic audit can cover all sections below.
+### Focused requests
+
+For “记住这个”, “之前的规则改了” or a candidate from `handoff`, check only
+the specified point, evidence and existing destination. Skip the general
+audit. Use [knowledge promotion](knowledge-promotion.md) to propose one
+concise change and wait for approval before editing. If already covered,
+say where and leave the file unchanged. If the user asks only for a recap,
+give it without proposing edits. Do not call `handoff` again.
+
+A periodic project audit can cover the sections below.
 
 ## Stage 1 — Read-only review
 
@@ -32,7 +40,8 @@ client discovery, remote availability or current verification.
 
 1. Inspect effective rule budgets, shadowing, broken entries and CI drift.
    Compare the routing fields to actual consumers. Flag multiple status
-   sources, missing ID mappings and conflicting skill versions. Distinguish
+   sources, missing ID mappings, unclear checkpoint timing and conflicting
+   skill versions. Treat `current.json` as a local lookup hint only. Distinguish
    static description overlap from observed skill activation.
 2. Read only authorized task drafts. Preserve any active writer's draft,
    local-only work or unique clue. Explain preservation. Age and closed

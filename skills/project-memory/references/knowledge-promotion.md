@@ -12,6 +12,12 @@ Leave one-off debugging, pending guesses, temporary blockers and personal
 preferences in their original scope. Omit sensitive values, credentials,
 private conversation excerpts and machine-specific personal paths.
 
+For “以后都这样”, capture the intended scope. For “这坑别再踩了”, retain
+the verified remedy and mark any unproven cause as uncertain. For a
+correction, compare the old and proposed guidance. Show the precise update
+and flag unresolved conflicts instead of appending contradictory advice.
+When the user means “only this session”, keep the instruction in context.
+
 ## Choose one destination
 
 Check existing project docs first. Prefer a targeted edit to duplication.

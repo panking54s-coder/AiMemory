@@ -40,7 +40,7 @@ def policy(text):
     # Only interpret the template's explicit fields. Ignore examples inside code fences.
     fields = {}
     fence = None
-    for line in text.splitlines():
+    for line in re.sub(r"<!--.*?(?:-->|$)", "", text, flags=re.S).splitlines():
         marker = re.match(r"^\s*(`{3,}|~{3,})", line)
         if marker:
             if not fence:
@@ -49,7 +49,8 @@ def policy(text):
                 fence = None
         if fence:
             continue
-        match = re.match(r"^\s*-\s+(Task authority|Task lookup|Persistence):\s*(.*)$", line, re.I)
+        match = re.match(r"^\s*-\s+(Task authority|Task lookup|Persistence|Local checkpoints):\s*(.*)$",
+                         line, re.I)
         if match:
             key, value = match[1].lower(), match[2].strip().strip("`")
             if key in fields and value != fields[key]:
@@ -58,6 +59,11 @@ def policy(text):
     mode, authority = fields.get("persistence"), fields.get("task authority")
     if mode is not None and mode not in {"local", "local+shared", "reply-only"}:
         raise ValueError("invalid Persistence declaration")
+    timing = fields.get("local checkpoints")
+    if timing is not None and timing not in {"on-progress", "on-request"}:
+        raise ValueError("invalid Local checkpoints declaration")
+    if timing == "on-progress" and mode not in {"local", "local+shared"}:
+        raise ValueError("on-progress requires local persistence")
     if authority is not None and authority not in {"none", "issue", "draft-pr", "git"}:
         raise ValueError("use one Task authority: none, issue, draft-pr or git")
     if mode == "local+shared" and authority in {None, "none"}:

@@ -16,7 +16,7 @@ REQUIRED = {
         "references/migrate-legacy.md", "references/consolidate.md",
         "references/knowledge-promotion.md",
     ),
-    "handoff": ("SKILL.md", "scripts/handoff_write.py"),
+    "handoff": ("SKILL.md", "scripts/handoff_write.py", "references/local-notes.md"),
 }
 
 
