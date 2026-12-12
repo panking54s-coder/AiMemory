@@ -1,32 +1,49 @@
-# Mode 3: Legacy Memory Audit & Consumer-Safe Migration
+# Mode 3 — Legacy memory audit and migration
 
-Use this mode when an existing repo has bloated, duplicated, or conflicting agent rule files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `memory-bank/`, etc.).
+## Stage 1 — Read-only audit
 
-## Stage 1: Full Read-Only Audit (Pause for Approval)
+Inventory supported clients, active rule files and legacy memory locations.
+Inspect only relevant material, excluding private sessions, unrelated drafts
+and credentials. Treat up to 30 recent commits as clues.
 
-Inventory declared clients and known rule entry points first, then read only migration-relevant content (do not automatically read private runtime dirs, unrelated task drafts, or credentials; treat the last 30 commits as clues only). Report:
+1. Estimate effective UTF-8 bytes by client for `root_start`, `subdir_start`
+   and `root_cross_module_edit`. Flag routes over 12,288 bytes, empty
+   overrides, broken or cyclic includes and possible double loads. Count
+   duplicate bytes only when actual selection and expansion support it.
+2. Identify every source able to change completion independently. Separate
+   read-only mirrors carrying the authority and version. Map old IDs to the
+   actual project, tracker or Git path. Preserve deliberate reply-only
+   policies. Record local-only changes and writer assignment separately.
+   Flag conflicts without inferring completion from a draft.
+3. Compare commands, paths and architecture claims with code and CI.
+   Distinguish stale docs from implementation drift. If ambiguous, retain
+   the contract and mark `待裁定`.
+4. For each file propose retaining, slimming, merging, archiving or deleting
+   it. Identify the consumer of each unique entry point, constraint or
+   rationale before moving it. Include a projected root byte count.
+   - Remove filler only after checking for consumers.
+   - Move recurring multi-step procedures to appropriate skills.
+   - Keep stable boundaries with architecture docs. Draft major decisions
+     as `Proposed` ADRs. Leave acceptance and supersession to the team.
+   - For a concrete reusable lesson consult [knowledge promotion](knowledge-promotion.md).
+   - Keep a rule until the proposed linter or CI replacement actually enforces it.
+5. Preserve unique `CLAUDE.md` and `.cursor/rules/` behavior. Use verifiable
+   one-way pointers for common rules. Check for hardcoded
+   `$land-the-plane` calls before aliasing that name to `handoff`. Avoid
+   duplicate skills.
 
-1. **V3 Contract Reachability Diagnosis**:
-   - Compute static UTF-8 byte estimates of effective project rule chains on `root_start`, `subdir_start`, and `root_cross_module_edit` (hard cap **12,288 B**; separate static estimates from client measurements).
-   - Flag empty `AGENTS.override.md` shadowing, `AGENTS.md` + `GEMINI.md` coexistence (double-load risk; report duplicate bytes only after evaluating actual selection/expansion), and cyclic or broken includes.
-2. **V4 Dual-Authority Status Diagnosis**:
-   - Identify every writer that can **independently mutate completion status for the same task** (list read-only mirrors carrying authority + version separately). Recommend one single authoritative source.
-3. **Fact Drift & Contradictions**:
-   - Cross-check commands, paths, and architecture claims against code and CI.
-   - Distinguish **outdated doc** vs **implementation deviating from contract**. When evidence is insufficient to decide, mark `待裁定` and preserve the original contract—never overwrite safety contracts to match code.
-4. **Consumer-Protected Deletion & Relocation Table**:
-   - Every proposed deletion or move must answer: *"If removed, which client or workflow loses its sole entry point, constraint, or rationale?"*
-   - No consumer (filler, directory trees, generic coding advice) → propose deletion.
-   - Scenario-specific SOP → migrate to `.agents/skills/<name>/SKILL.md`.
-   - Stable boundary / rationale → migrate to `docs/ARCHITECTURE.md` or `docs/adr/` (propose `Superseded` on an old ADR only when its replacement is confirmed accepted by the project's process).
-   - Rules better enforced by linters/CI → flag as transition rules until tooling is actually enforced.
-5. **Client Shims & Migration Map**:
-   - Map every legacy file (keep / slim / merge / archive / delete) and estimate new root `AGENTS.md` bytes.
-   - For active `CLAUDE.md` / `.cursor/rules/` consumers, preserve client-unique semantics and convert shared rules to verifiable single-direction pointers.
-   - Check whether any workflow hardcodes `$land-the-plane` before aliasing it to `handoff` (do not duplicate a second `SKILL.md`).
+Present the migration map and wait for explicit approval.
 
-## Stage 2: Execute Approved Migration
+## Stage 2 — Execute approved migration
 
-1. Before deleting or altering active rules or legacy client entry points, verify replacement consumers can locate the new entry and **preserve existing uncommitted work** (note: creating a new Git branch does not automatically protect dirty working-tree changes; never mix unrelated uncommitted files).
-2. Ensure every retained real-world pitfall is traceable in the migration map; update root `AGENTS.md` using `../assets/agents-template.md`.
-3. Report before/after route byte estimates, actual static checks executed (listing manually verifiable items if no checker exists and marking unverified items honestly), and a counterfactual three-route canary verification plan.
+Verify consumers can locate replacement rules before removing old entries.
+Protect unrelated uncommitted work. Creating a branch alone does not
+safeguard dirty files.
+
+Adapt [the template](../assets/agents-template.md) using approved routing
+and existing IDs. Keep each retained pitfall traceable. Confirm one
+representative task can still be located. Distinguish static mapping from
+actual remote retrieval. Never silently overwrite active records.
+
+Report before/after route budgets, checks actually performed, remaining
+manual checks and the three-route comparison plan from the main skill.

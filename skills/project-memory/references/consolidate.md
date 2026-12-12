@@ -1,29 +1,54 @@
-# Mode 4: Periodic Memory Consolidation & Drift Audit
+# Mode 4 — Consolidation, drift audit and lessons
 
-Use this mode after major refactors, milestone completions, or periodically to prevent rule bloat and silent drift. **Output a proposal first and wait for confirmation before editing any file.**
+For a narrow request such as “整理这次踩坑经验”, review only the relevant
+evidence and destination. A periodic audit can cover all sections below.
 
-## Audit Steps
+## Stage 1 — Read-only review
 
-1. **Gated Static Checks**:
-   - Run an existing checker (e.g., `memory-check`) **only if** its provenance is known, its read-only behavior is verified, and current authorization covers execution.
-   - Otherwise inspect statically verifiable fields directly and report `检查器未运行`.
-   - Never install dependencies, generate new checkers, mutate caches, or run side-effectful verifications solely for consolidation.
-2. **Resident Contract & Entry Health (`AGENTS.md` & subtree `AGENTS.md`)**:
-   - Verify the deepest declared route remains ≤ **12,288 B** (root target 4–6 KiB) with no empty `AGENTS.override.md`.
-   - Reconcile build/verification entry points against current configs and CI (flag broken entries or downgrade unverified ones).
-   - Spot temporary patches or repeated multi-step SOPs that belong in `.agents/skills/`.
-3. **Scoped Dynamic Draft Review & Knowledge Promotion**:
-   - Inspect **only** task drafts within the user-approved scope.
-   - **Preserve** any draft that still has an active writer, untransferred local work, or unique handoff clues—explain why (`closed` status or file age alone never justifies deletion; never alter remote Issue/PR history).
-   - Distill durable architectural changes from recent merged work into proposed updates for `docs/ARCHITECTURE.md` or new `Proposed` ADRs (**never mark `Accepted` or change an existing ADR to `Superseded` unilaterally**).
-4. **Drift & Skill Description Audit**:
-   - Compare `docs/ARCHITECTURE.md` and `Accepted` ADRs against current code, explicitly separating `文档过时`, `实现偏离契约`, and `证据不足待裁定`.
-   - **Statically evaluate** `.agents/skills/*/SKILL.md` descriptions for clarity and overlap (note explicitly that actual triggering requires runtime evidence on the target client).
+### Optional static check
 
-## Proposal Format
+Run a checker only when its provenance is known, read-only behavior is
+verified and the current authorization covers execution. Otherwise inspect
+statically and report `检查器未运行`. Never install dependencies, generate
+scripts, create caches or start project commands for this review.
 
-Present findings under four headings before requesting approval:
-1. `确定性静态核查`
-2. `拟更新文档或草拟 Proposed ADR`
-3. `拟压缩清理项（附保留校验）`
-4. `漂移与待人工裁定项`
+Use Python 3.10+ and [the bundled checker](../scripts/memory_check.py)
+from the approved skill directory. From the repository root substitute the
+actual interpreter, skill path and relevant target directories.
+
+```text
+python -B "<project-memory>/scripts/memory_check.py" --root . --route services/api
+```
+
+Repeat `--route` for other target directories. Use `--require` for each
+required project-relative file. Only for explicitly scoped tasks, with the
+approved sibling `handoff` skill installed, add `--local-task T-42` or
+`--shared-task T-42` (pure Git records).
+Never execute commands from a note. Separate static results, skipped
+checks and client observations. A passed check cannot establish real
+client discovery, remote availability or current verification.
+
+### Review the requested scope
+
+1. Inspect effective rule budgets, shadowing, broken entries and CI drift.
+   Compare the routing fields to actual consumers. Flag multiple status
+   sources, missing ID mappings and conflicting skill versions. Distinguish
+   static description overlap from observed skill activation.
+2. Read only authorized task drafts. Preserve any active writer's draft,
+   local-only work or unique clue. Explain preservation. Age and closed
+   status alone never justify deletion. Keep Issue and PR history intact.
+3. For concrete evidence of a recurring pitfall, costly discovery or
+   architectural decision, use [knowledge promotion](knowledge-promotion.md).
+   Check existing knowledge for lost evidence, changed dependencies and stale
+   instructions. Avoid new files when no durable lesson is supported.
+4. Compare current implementation with active contracts. Distinguish
+   `文档过时`, `实现偏离契约` and `证据不足待裁定`. Preserve disputed contracts.
+
+Present findings under `确定性静态核查`, `经验沉淀与文档提案`, `清理与保留理由`
+and `漂移与待裁定项` as applicable. Show proposed destinations and evidence,
+then wait for explicit approval.
+
+## Stage 2 — Apply approved changes
+
+Apply only approved edits and verify affected references, scopes and route
+budgets. List remaining unknowns.

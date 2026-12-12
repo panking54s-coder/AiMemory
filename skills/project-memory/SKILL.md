@@ -1,17 +1,17 @@
 ---
 name: project-memory
 description: >-
-  Initialize, onboard, migrate, or consolidate a repository's cross-tool agent
-  memory system (AGENTS.md, docs/, skills) for OpenAI Codex and Google
-  Antigravity. Use when setting up a new project's memory contract, onboarding
-  an existing repo, refactoring bloated or conflicting agent rules, or running
-  periodic memory consolidation. Do NOT use for daily task checkpoints,
-  handoffs, or resuming an in-progress task (use the handoff skill instead).
+  Set up or maintain AGENTS.md, task routing and reusable project knowledge
+  for Codex and Antigravity. Use for project initialization, onboarding,
+  rule migration or periodic review (初始化、接入、重构、整理记忆、沉淀经验).
+  Use handoff for task checkpoints and explicit resume.
 ---
 
-# Project Memory System Maintainer (v2.0)
+# Project Memory System Maintainer (v2.1)
 
-Maintain a lean, cross-tool repository memory system compatible with OpenAI Codex and Google Antigravity.
+Use the user's language. Keep the resident contract short. When approved project
+and global copies of a skill coexist, use the approved project copy and its own
+scripts together. Never assume two versions merge.
 
 ## Mode Routing (Load Only the Matching Reference)
 
@@ -20,23 +20,26 @@ Maintain a lean, cross-tool repository memory system compatible with OpenAI Code
 | New / empty project initialization | [references/init-new.md](references/init-new.md) | [assets/agents-template.md](assets/agents-template.md) |
 | Existing repository first-time onboarding | [references/init-existing.md](references/init-existing.md) | [assets/agents-template.md](assets/agents-template.md) |
 | Refactoring bloated / conflicting legacy rules | [references/migrate-legacy.md](references/migrate-legacy.md) | [assets/agents-template.md](assets/agents-template.md) |
-| Periodic memory consolidation & drift audit | [references/consolidate.md](references/consolidate.md) | — |
+| Consolidation, drift audit or extracting reusable lessons | [references/consolidate.md](references/consolidate.md) | — |
 
-If the user is pausing, switching tools, recording a task checkpoint, or resuming a task, stop and use the `handoff` skill instead.
+For a pause, checkpoint or explicit resume, route to `handoff`. A read-only
+resume needs no new progress. If the skill is unavailable, use the project's
+explicit resume rules and deliver any handoff in the reply marked `未落盘`.
 
 ## Shared Hard Invariants (Apply to All Modes)
 
-1. **Two-Stage Gate**: Always finish Stage 1 (interview or read-only audit) and wait for explicit user approval before creating, modifying, or deleting any file.
-2. **Stage-1 Read-Only Hygiene**: Never run project commands, tests, hooks, installers, or unvetted scripts during Stage 1, and never create logs, caches, or temp files. Restrict inspection to relevant rule entry points and configs—never recursively read private runtime directories, unrelated task drafts, or credentials.
-3. **Budget & Reachability (V3)**:
-   - Target root `AGENTS.md` at **4–6 KiB** (no minimum; empty/small projects can be much shorter). Omit empty sections and nonexistent pointers.
-   - Keep the effective project rule chain on the deepest declared route within **12,288 B (UTF-8)**, counting selected files, expansions, and true double-loads. Distinguish static estimates from client measurements.
-   - Maintain shared rules in `AGENTS.md` only—do **not** create `GEMINI.md` alongside `AGENTS.md`, and **never** create an empty `AGENTS.override.md` (it shadows `AGENTS.md` in Codex).
-4. **Consumer-Driven Minimalism**: Do not create `progress.md`, `tasks/_index.md`, `docs/ARCHITECTURE.md`, `docs/adr/`, or Hooks unless a real consumer or operational trigger justifies them.
-5. **Single Authoritative Status Source (V4)**: Never introduce a second file that independently mutates completion status for the same task (choose one of Issue, Draft PR, or pure-Git `.agents/tasks/<task-id>.md`).
-6. **Three-Way Question-Scoped Authority**:
-   - Current implementation → current worktree + scoped observation.
-   - Intended behavior → current user authorization + `AGENTS.md` + `Accepted` ADRs (report drift; never let passing tests erase contracts).
-   - Task progress → authoritative task record + verifiable evidence.
-7. **ADR Governance**: Agents may only draft `Proposed` ADRs; never unilaterally mark ADRs `Accepted` or `Superseded`.
-8. **`.gitignore` Safety**: Before enabling `.agents/local/` for local handoffs, list `.gitignore` changes in the approval checklist, verify the ignore rule applies to the target, and confirm the target is not already tracked by Git (if tracked, report it—never untrack automatically).
+1. Interview or audit read-only first. Present a scoped proposal and wait for explicit approval before writing, moving or deleting files. Apply only approved changes.
+2. During Stage 1 inspect relevant paths and configs only. Avoid private runtime directories, unrelated task drafts and credentials. No project commands, tests, hooks, installers, logs, caches or temporary files. The sole execution exception is a vetted read-only checker in consolidation under its reference's conditions.
+3. Keep root `AGENTS.md` near **4–6 KiB** or shorter and the deepest supported project rule chain within **12,288 UTF-8 bytes**, including real expansions and duplicate loads. Label static estimates separately from measurements. Omit empty sections and nonexistent pointers. Never create a companion `GEMINI.md` or empty `AGENTS.override.md`.
+4. Add docs, skills or hooks only for an actual consumer. Never introduce a second progress file, task index or independent writer of completion status.
+5. Use the worktree and scoped observations for implementation, current authorization and active contracts for intended behavior, and the task's authority plus evidence for progress. Report implementation drift even if tests pass. Agents draft `Proposed` ADRs only. The project's review process controls `Accepted` and `Superseded`.
+
+## Persist the approved routing in root `AGENTS.md`
+
+- Record `reply-only`, `local` or `local+shared`. Keep persistence separate from status authority. Record `none` if no status source exists. Otherwise select one of `issue`, `draft-pr` or `git` with the **actual** project and ID mapping. Require this mapping for `local+shared`. Never infer an Issue number just from a task name.
+- Identify who assigns write ownership. If unclear, hand off in the reply only. Changing machine, worktree or owner requires a shared delivery path or an explicit reply with limitations.
+- Before enabling local drafts, list any `.gitignore` change for approval. Verify the target is ignored and untracked before first use. Report tracked files without untracking them. Share the entire approved `handoff/` folder when a project copy is needed.
+
+## Verify changed routes
+
+Plan `root_start`, `subdir_start` and `root_cross_module_edit` per client. In authorized isolated runs, compare a harmless observable rule against a copy with that rule removed. Record client version, trust, CWD, rules observed and first relevant edit. Confirm target rules were obtained **before** editing from the root. Mark unobserved behavior `未证实`. For shared delivery, check a named task from a clean clone without local notes or private memory.

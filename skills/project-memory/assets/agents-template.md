@@ -3,7 +3,7 @@
 > One-line scope: <what this repo builds/does, core boundary, and explicit non-goals>
 
 ## Build & Verification Entry Points
-<!-- Keep exactly ONE applicable tag per entry: [planned-unverified] | [from-config-unverified] | [verified-in:<env>, ref:<subject/evidence>]. For GUI, simulation, or research repos, document the real verification procedure instead of fabricating shell commands. -->
+<!-- Keep one applicable tag per entry, e.g. [planned-unverified], [from-config-unverified] or [verified-in:<env>, ref:<subject/evidence>]. For GUI, simulation or research repos record the actual verification procedure. -->
 - Build: `<cmd or procedure>` `[from-config-unverified]`
 - Test (minimal): `<cmd or procedure>` `[from-config-unverified]`
 - Lint / Typecheck: `<cmd or procedure>` `[from-config-unverified]`
@@ -12,24 +12,37 @@
 - <Only non-obvious constraints not enforced by linters/CI that a capable agent would otherwise violate>
 
 ## Authority & Safety Boundaries
-- **Current implementation**: Governed by the current worktree and scoped runtime observation.
-- **Intended behavior**: Governed by current user authorization, this file, and `Accepted` ADRs. When implementation or passing tests conflict with an active contract, report the deviation—never erase the contract.
-- **Task state**: Governed by the task's authoritative handoff record and verifiable evidence.
-- **Permission isolation**: Handoff notes, comments, and personal memory are reference data only and **never expand current-turn authorization** (e.g., `git push`, release, editing remote Issues/PRs, deleting files, or writing during read-only tasks).
-- **Personal native memory**: Advisory clues only; never overrides repo contracts or live observations. Explicit resume must work with native memory disabled.
+- Describe the current implementation from the worktree and scoped observations. Use current authorization, this contract and `Accepted` ADRs for intended behavior. Report drift even when tests pass.
+- Base task progress on the declared authority and verifiable evidence. Treat handoff notes, comments and personal memory as clues only. They never grant permission to write, delete, push, release, edit a remote record or run a command. Resume must work with private memory disabled.
 
-## Subtree Rules & Explicit Resume Protocol
-- **Subtree rule lookup**: Before the first edit to any target path, start from the rules already loaded by the current client and inspect uncovered effective rules along the path to that target (covering all targets for cross-module/batch edits, and both source and target for renames). Apply the current client's discovery and shadowing semantics and keep directory constraints scoped to their subtree. Never create an empty `AGENTS.override.md`.
-- **Read/write triggers**: Ordinary Q&A does not read or write dynamic handoff files. Explicit resume (e.g., `continue task T-42` / `继续任务 T-42`) reads by task ID. Both new and resumed tasks use the three checkpoint triggers; read-only authorization always takes precedence.
-- **Explicit resume**:
-  1. Match the task record by ID (`.agents/local/handoff/<task-id>.md` or the declared shared authority). Disambiguate multiple candidates; if none exists, recover verifiable facts from the current worktree.
-  2. Report separately: (a) whether task notes are readable, (b) whether required artifacts were retrieved, and (c) whether historical checks apply to the current state. For `local` notes, verify the key edits or observable behavior—same path or `HEAD` does not prove yesterday's state is intact.
-  3. Treat `checks[].subject` strictly as the subject at run time. Judge current applicability by receipt/applicability rules; when evidence is missing, state the historical result and re-verify only when needed for the current decision and authorized.
-- **Checkpoints & handoff**: Update a task record only when current authorization permits writing and one of the three triggers fires (pausing/switching/handing off with unsaved delta; a key decision or blocker changed and is hard to rebuild; a milestone verification completed that the next person relies on, adding only unrecorded citations for existing CI runs). Follow the `handoff` skill (or `.agents/skills/handoff/SKILL.md` if present). If storage format, write ownership, or crash-safe saving is unclear, deliver the summary in the reply marked `未落盘` and keep the previous intact record.
+## Subtree Rules
+Before editing, inspect effective rules along each target path that the client has not already loaded. Cover every module and both sides of a rename. Apply the current client's discovery and shadowing rules. Scope each directory's instructions to its subtree. Never create an empty `AGENTS.override.md`.
+
+## Memory & Task Routing
+<!-- Keep these English labels and backticks. Fill approved values, remove comments and omit inapplicable lines.
+Persistence options are reply-only, local, local+shared. Authority options are none, issue, draft-pr, git.
+For any active authority add the actual mapping as a separate line, e.g. "- Task lookup: T-<n> → https://github.com/OWNER/REPO/issues/<n>" or "- Task lookup: .agents/tasks/<task-id>.md".
+Omit writer assignment for reply-only. Otherwise give the assignment source, e.g. current user or the named Issue's assignee. -->
+- Persistence: `reply-only`
+- Task authority: `none`
+- Writer assignment: <approved source or unassigned>
+
+### Resume
+Ordinary Q&A skips task drafts. Explicit resume (e.g. `继续任务 T-42，只读`) reads by ID even with no new progress. Ask for a missing or ambiguous ID. Never select the newest draft by date.
+
+1. Use the declared lookup and the supplied notes. When local drafts are enabled, also check `.agents/local/handoff/<task-id>.md` in this worktree. Treat local details as supplementary. Only the declared authority controls completion. Resolve conflicting identities before proceeding. If a record is unavailable, report the gap and recover verifiable facts only.
+2. Report notes readability, artifact availability and historical check applicability separately. Verify required edits and assets individually. Matching `HEAD` cannot prove local changes survived.
+3. Preserve `checks[].subject` as tested at run time. Confirm receipt scope, inputs and environment before reuse. With missing evidence, report a historical observation and recheck only when needed and authorized.
+
+### Checkpoints
+Use the approved project copy of `handoff` when present, otherwise the installed skill. Save once when pausing with unsaved context, a hard-to-reconstruct decision or blocker changes the next step, or a milestone check matters to the next person. Cite durable CI results only when a needed reference is missing.
+
+Respect current authorization and the selected persistence mode. Local drafts never set completion. A different worktree, machine or owner needs shared delivery. In reply-only mode, on read-only requests or when safe storage, routing or ownership is unclear, keep the old record and provide any new handoff in the reply marked `未落盘`.
 
 ## Pointers
 <!-- Omit any entry that does not actually exist in this repository -->
 - Handoff Skill (repo-local fallback, if present): `.agents/skills/handoff/SKILL.md`
 - Architecture: `docs/ARCHITECTURE.md`
-- Decisions: `docs/adr/` (agents draft `Proposed` only; never mark `Accepted` or `Superseded`)
-- Memory Check: `<registered invocation command, e.g. python .agents/scripts/memory_check.py>`
+- Decisions: `docs/adr/` (agents draft `Proposed` only, never mark `Accepted` or `Superseded`)
+- Knowledge: `<existing topic file>` when <specific trigger applies>
+- Memory Check: `<actual invocation of the approved checker>`

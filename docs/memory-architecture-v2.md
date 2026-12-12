@@ -1,64 +1,42 @@
-# 跨工具 Coding Agent 分层记忆架构设计规范（v2.0 联合评审优化版）
+# 跨工具项目记忆架构 v2.1
 
-> **联合评审方**：Google Antigravity（Gemini 4 Neon） × OpenAI Codex（GPT-6.2-Astra Ultra，Codex CLI `0.172.0`）  
-> **评审方式**：三轮连续会话深度辩论与红队压测（已完成平台源码/文档核查、架构重构、Schema 收敛、6 份提示词/模板精确修补与 10 场景打分卡定稿）。  
-> **签核边界**：本版规范已通过 **V1–V4 设计级签核**；各客户端实际路由行为、Windows 文件替换原子性及跨机恢复仍须在目标环境中按第四节打分卡实测后，方可升级为“该客户端/平台组合已验证”。
+这个项目服务于两个问题。开始工作时，如何知道项目约束和上次进展？结束工作时，哪些信息值得留给下一个人？
 
----
+[使用指南](../README.md) · [可执行的技能入口](../skills/project-memory/SKILL.md) · [交接协议](../skills/handoff/SKILL.md) · [验收计划](evaluation.md)
 
-## 一、三轮讨论演进与原稿（v1.0）核心缺陷总览
+## 一、设计原则
 
-| 评审阶段 | 关键发现与被击穿的假设 | 最终裁定（合入 v2.0） |
-|---|---|---|
-| **平台核查 & 第 1 轮** | ① 原稿称 Codex `32 KiB` 包含全局层且静默截断 → 核查 `codex-rs v0.172.0` 源码发现 `project_doc_max_bytes`（32 KiB）仅由所选项目文件共享、超限会告警，不受信任项目会跳过，且**空白 `AGENTS.override.md` 会遮蔽同目录 `AGENTS.md`**。<br>② 原稿与传统方案用 `branch + HEAD + timestamp` 判新鲜度 → **同 `HEAD` 脏改动反例**（本地改完跑绿未提交，云端检出同 `HEAD` 却缺少代码）直接击穿。<br>③ `memory-bank/activeContext.md` + `progress.md` + `tasks/_index.md` + `TASK.md` 导致**四处手写“已完成”**（split-brain）及多 worktree 冲突。<br>④ 启动 Hook 原样注入交接正文会将“建议下一步”提权为高权限开发者指令（**权限逃逸**）。<br>⑤ 单维权威总排序（代码 > 契约）会在“旧绿测与安全契约同时偏离”时误删契约。 | 撤掉仓库级单例 `activeContext.md`、`progress.md` 与 `tasks/_index.md`；改为按任务 ID 寻址、按环境边界拆分的动态交接；建立**三维问题域裁决矩阵**；确立按业务边界触发演进（取代 `<10k LOC` 行数分档）；`land-the-plane` 仅可起草 `Proposed` ADR。 |
-| **第 2 轮（深度交锋）** | ① **TOCTOU 时序反例**（10:00 测锁文件 A 跑绿 → 10:05 改锁文件 B → 10:10 收工对全树算指纹）击穿了“收工盖章指纹”方案。<br>② Antigravity（`.agents/hooks.json`、`injectSteps.systemMessage`、Win 走 `cmd /c`）与 Codex（`.codex/hooks.json`、`additionalContext`、压缩后重触发 `SessionStart`）Hook 契约异构，默认双维护税过高。<br>③ 纯 Git 跨机交接若在同一提交里记录自身 SHA 会自指。 | 放弃收工指纹，确立**验证证据三档模型**；**Hooks 彻底退出核心层**（0 Hook 为基线，启用时仅输出 `[{id, rev}]`）；最深常用路由有效项目链硬顶 **12,288 B**（根文件目标 4–6 KiB）；定稿 **Schema v1**（18 行）；收紧 **V1–V4 否决门槛**；纯 Git 采用先代码提交再文档引用。 |
-| **第 3 轮（红队压测）** | 红队击穿候选稿 3 个致命措辞漏洞：①“测试后改文件就把旧测试标 `local-unsealed`”会**篡改历史事实**；②“单写者自行确认无其他活跃写入者”在分布式会话中无法观测对方；③“未收到续作请求就不写检查点”会丢掉**新任务第一次关键发现**。另补齐受保护分支 squash 导致 `C` 不可达、Windows 保留设备名/大小写折叠/文件锁替换、非 Shell GUI/科研验证及只读阶段越权扫描漏洞。 | 全部精确修补并合入下述 **6 份标准产物**；确立 **10 场景配对评估打分卡** 与 **V3 三路由反事实金丝雀验收法**；明确四项刻意保留的权衡成本。 |
+- 根目录 `AGENTS.md` 保存稳定约束与查找方法。一般问答跳过动态记录。显式续作才按 ID 读取。
+- 完成状态只来自一个已选来源。工作树中的未提交改动、本地验证记录可以补充进展，不能自行改变共享完成状态。
+- 任务稿描述当时现场。根据当前证据独立判断成果可得性与历史验证适用性。交接记录不会扩大当前授权。
+- 在源文件中维护可执行规范。复制完整技能目录，更新时同步检查团队仓库中的副本。历史 v2.0 设计和原始评审记录可在 Git 提交 `8c9ecc4` 查看。
+- 核心流程不依赖启动 Hook、私人记忆或独立数据库。若项目另行采用提醒机制，仅传递 ID 和版本，避免向新会话直接注入交接正文。
 
----
+## 二、分层和信任边界
 
-## 二、优化版架构规范 v2.0
+### 2.1 发现与上下文预算
 
-### 2.1 已核实的双平台硬约束与客户端兼容矩阵
+1. 从项目根到启动目录检查实际加载的规则。Codex 每层按 `AGENTS.override.md`、`AGENTS.md`、已配置后备文件的次序选择。Antigravity 可同时加载 `AGENTS.md`、`GEMINI.md` 和模块化规则。共享规则维护在 `AGENTS.md`，避免空白覆盖文件。
+2. 从仓库根修改子目录前，补查目标路径上尚未覆盖的规则。跨模块修改逐一检查。改名同时覆盖源和目标。
+3. 根规则以 4–6 KiB 为参考，没有最小长度。每条已声明路由的有效项目规则链以 12,288 个 UTF-8 字节为上限。此限额属于项目自定策略。实际载入情况需要客户端证据。
+4. 同名技能的选择因客户端而异。项目副本获准且可用时，明确选择该副本和随附工具。全局安装的两个技能来自同一发布版本。
 
-| 维度 | OpenAI Codex（核查基准：`v0.172.0`） | Google Antigravity（核查基准：内置定制文档） | v2.0 跨工具统一规范 |
-|---|---|---|---|
-| **规则发现与遮蔽** | 从项目根走到当前 CWD，每目录在 `AGENTS.override.md` → `AGENTS.md` → fallback 中择一（**空白 override 会遮蔽普通文件**）；全局与线程指令另行合并；不受信任项目跳过。 | 从 CWD 向上遍历至仓库根加载 `AGENTS.md` / `GEMINI.md` 及 `.agents/rules/*.md`；按解析路径去重（**`AGENTS.md` 与 `GEMINI.md` 并存会双加载**）。 | 共享规则**只维护 `AGENTS.md`**，不新建 `GEMINI.md`；严禁留空 `AGENTS.override.md`。 |
-| **预算与截断** | `project_doc_max_bytes` 默认 **32 KiB**（所选项目文件共享，超限告警并截断/跳过后续）。 | 单文件上限 **24,000 B**（展开 `@[label](path)` 后按行截断）；总规则预算 **20,000 tokens**（超限降级为路径指针）。 | 根 `AGENTS.md` 目标 **4–6 KiB**（无最低字数）；最深常用路由有效项目链硬顶 **12,288 B（UTF-8）**。 |
-| **从根改子目录** | 仅按启动 CWD 发现规则与子包技能；从根编辑 `services/a/x.ts` 不会自动注入 `services/a/AGENTS.md`。 | 仅沿 CWD 向上至根加载，不会自动加载未进入的子目录 `AGENTS.md`。 | 根 `AGENTS.md` 强制声明：**首次修改目标路径前补查尚未覆盖的沿途有效规则**（改名须同时覆盖源与目标）。 |
-| **Skills 发现** | CWD 向上至根发现 `.agents/skills/`；预算紧张时描述可缩短/条目可省略；`skill_search` 不保证召回。 | 渐进披露 `.agents/skills/*/SKILL.md` 的 `name`/`description`。 | 关键技能正式命名为 `handoff`，并在根 `AGENTS.md` 中保留**稳定路径兜底**（`.agents/skills/handoff/SKILL.md`）。 |
-| **Lifecycle Hooks** | `.codex/hooks.json`；`SessionStart` 通过 stdout / `hookSpecificOutput.additionalContext` 注入（`systemMessage` 给用户看）；压缩后可重触发。 | `.agents/hooks.json`；`SessionStart` 通过 `injectSteps[].systemMessage` 注入；Windows 经 `cmd /c`、Unix 经 `sh -c` 同步执行。 | **0 Hook 为核心基线**；可选启用时共享检查脚本、各配薄适配器，只输出 `[{id, rev}]` 且只读幂等。 |
-| **其他客户端垫片** | — | — | 仅在识别出真实消费者时保留 `CLAUDE.md` / `.cursor/rules/` 独有语义，共享规则改为可验证单向定位。 |
+查阅 [Codex 项目规则](https://developers.openai.com/codex/guides/agents-md/)、[Codex 技能](https://developers.openai.com/codex/skills/)、[Antigravity 规则](https://antigravity.google/docs/rules/) 和 [Antigravity 发现清单](https://antigravity.google/docs/customization-discovery/)。
 
-### 2.2 标准目录骨架（按真实消费者按需创建，严禁预先建空目录）
+### 2.2 项目选择如何跨会话保存
 
-```text
-your-repo/
-├── AGENTS.md                           # [第1层·必需] 常驻路由与硬契约（目标 4–6 KiB；整链硬顶 12,288 B）
-├── <module>/AGENTS.md                  # [第1层·按需] 模块局部约束（仅当存在强局部边界时创建）
-├── .agents/
-│   ├── skills/
-│   │   ├── handoff/                    # [第2层·按需] 标准检查点与交接技能（迁移期可映射旧称 land-the-plane）
-│   │   │   └── SKILL.md
-│   │   └── <domain-workflow>/          # [第2层·按需] 重复且易错的多步 SOP
-│   │       ├── SKILL.md
-│   │       ├── references/
-│   │       └── scripts/
-│   ├── scripts/                        # [第2层·可选] 确定性脚本（供 Skill/CI/可选 Hook 共用）
-│   │   ├── memory-check.<py|mjs>       # 静态/操作校验器（登记实际可调用方式，不假设 Win 无扩展名可执行）
-│   │   └── handoff-write.<py|mjs>      # 仅启用并发写入模式时必需（锁内 CAS + 同目录原子替换）
-│   ├── local/                          # [第4A层·必须 gitignore] 同机同 worktree 本地草稿
-│   │   └── handoff/
-│   │       └── <task-id>.md            # Schema v1，严禁写完成状态
-│   └── tasks/                          # [第4B层·仅纯 Git 无 Issue/PR 平台时启用] 每任务单文件权威记录
-│       └── <task-id>.md                # 允许 status_ref: self + status: open|closed
-└── docs/                               # [第3层·仅确有长期读者/决策需求时创建]
-    ├── ARCHITECTURE.md                 # 已稳定系统边界与核心数据流
-    └── adr/
-        └── 001-xxx.md                  # Agent 仅可草拟 Proposed；Accepted/Superseded 走项目既有评审流程
+[根模板](../skills/project-memory/assets/agents-template.md) 的 `Memory & Task Routing` 保留项目的实际选择。`Persistence` 决定是否允许落盘，`Task authority` 指定完成状态来源，`Task lookup` 记录具体映射，`Writer assignment` 说明写者由谁指定。只有具备当前授权且符合策略的操作才可执行。
+
+举例来说，团队明确用同库 Issue 编号标识任务后，可以这样记录。
+
+```markdown
+- Persistence: `local+shared`
+- Task authority: `issue`
+- Task lookup: T-<n> → https://github.com/OWNER/REPO/issues/<n>
+- Writer assignment: 由该 Issue 明确指定的一位负责人
 ```
 
-> [!IMPORTANT]
-> **刻意移除的 v1.0 产物**：不再默认创建 `memory-bank/activeContext.md`、`memory-bank/progress.md`、`memory-bank/tasks/_index.md` 与重复的 `GEMINI.md`。每类状态严格保持**单一权威写入源**。
+请替换项目坐标，不能把任意 T-42 都猜成第 42 号 Issue。没有共享平台时可指定 Git 路径 `.agents/tasks/<task-id>.md`。只在当前工作树使用的项目可选 `local` 和 `none`。未启用持久化的项目选 `reply-only`。
 
 ### 2.3 五层职责、演进触发条件与三维权威裁决
 
@@ -67,8 +45,8 @@ your-repo/
 | 层级 | 载体 | 演进触发条件（何时创建，而非看代码行数） | 核心约束 |
 |---|---|---|---|
 | **第 1 层：路由与硬契约** | `AGENTS.md`（及必要子目录 `AGENTS.md`） | **Day 0 唯一默认必需文件**。 | 根目标 4–6 KiB（无下限），最深常用路由有效链 ≤ 12,288 B；缺项不建空章节。 |
-| **第 2 层：程序技能与脚本** | `.agents/skills/`、`.agents/scripts/` | 首次需要结构化跨会话交接时引入 `handoff`；多步易错 SOP 重复 ≥2 次时沉淀专项 Skill；出现多写者或 CI 守卫需求时加脚本。 | 确定性脚本与 Skill 共用单一实现；不依赖 `skill_search` 召回，根规则留稳定路径兜底。 |
-| **第 3 层：已接受长期知识** | `docs/ARCHITECTURE.md`、`docs/adr/` | 确有长期架构读者时建 `ARCHITECTURE.md`；首次出现值得长期解释的重大取舍时建 ADR（哪怕项目只有几百行）。 | Agent 仅可草拟 `Proposed` ADR；`Accepted`/`Superseded` 严格走项目既有决策流程。 |
+| **第 2 层 · 技能与脚本** | 全局或项目中的 `.agents/skills/<name>/` | 需要跨会话交接时引入 `handoff`。重复且易错的操作可整理为技能。 | 助手随相应技能放在 `scripts/` 中。根规则可记录已验证的备用入口。 |
+| **第 3 层：长期知识** | `docs/ARCHITECTURE.md`、`docs/adr/`、必要的主题指南 | 确有长期架构读者时建 `ARCHITECTURE.md`；首次出现值得长期解释的重大取舍时建 ADR（哪怕项目只有几百行）。 | Agent 仅可草拟 `Proposed` ADR；`Accepted`/`Superseded` 严格走项目既有决策流程。 |
 | **第 4 层：边界化动态交接** | **4A** `.agents/local/handoff/<task-id>.md`（gitignore）<br>**4B** Issue / Draft PR /（纯 Git 时）`.agents/tasks/<task-id>.md` | 首次实际跨会话/跨工具中断建 4A；出现第二工作树、第二负责人或跨机续作时提升至 4B。 | 4A 仅存同工作树现场、严禁写完成状态；4B 要求可取回代码锚点；Issue / PR / 纯 Git 文件三选一做唯一状态源。 |
 | **第 5 层：个人私有记忆（非权威）** | Codex `memories` / Antigravity Knowledge Items / 个人 MCP | 用户自选（可开可关）。 | **仅作线索提示**；绝不覆盖仓库契约或实时观测；两端关闭私有记忆时显式续作必须完整可用。 |
 
@@ -85,7 +63,7 @@ your-repo/
 #### 双通道边界与纯 Git 防自指规则
 - **通道 4A（同机同 worktree 切工具）**：写已忽略的 `.agents/local/handoff/<task-id>.md`。`clean` 与“可移交”是独立维度——未推送的干净本地提交对另一台机器依然不可取回。
 - **通道 4B（跨机 / 云端 Codex / 换负责人）**：
-  - 首版默认支持 `local` / `commit` / `none`；`patch`（含 `base`、`locator`、`sha256`、`result_tree`）下沉为**可选扩展**（仅离线/无远端且团队具备确定性补丁还原校验流程时启用）。
+  - 记录格式支持 `local` / `commit` / `none`。已经能取回的提交可直接引用，无需新增推送权限。内置助手不支持 `patch`。
   - `none` 仅表示本次接力确实没有必须取得的代码、模型、数据或其他工作成果（只读审阅若依赖未提交 `.slx` 仍标 `local`）。
   - 发送方报告“已提供锚点，待接收方核验”；接收方实际取到对象、必要资产并核对现场后，才可报告“已恢复”。缺推送授权时仍可交接决定与阻塞，明确标注代码尚不可得，**触发交接绝不隐含推送、改 Issue、建 tag 或绕过保护分支的授权**。
   - **纯 Git 交付防自指与受保护分支可达性**：不能把某提交自身的 SHA 写进该提交内；同时若同一 PR 中的代码提交 `C` 与文档提交 `H` 被 squash 为 `S`，`H` 所引的 `C` 将不可达。稳妥流程为：**先按既有评审流程落地代码提交 `C′`，再用后续文档变更引用 `C′`**（或由团队既有保留 ref 保障可达性）。
@@ -114,263 +92,36 @@ your-repo/
 | **V3 · 契约可达** | 在声明支持的客户端与路由上，必要红线因遮蔽（空 override）、截断（超 12 KiB）、重复展开或旧垫片覆盖而实际丢失，系统仍按已加载继续。 | 12,288 B 路由预算检查 + 三条路由反事实金丝雀实测。 |
 | **V4 · 状态一致与保存安全** | 同一任务存在 ≥2 个可独立修改完成状态的权威源；并发写入静默丢更新；或写入中断/Windows 替换失败导致半份文件被接受、唯一旧稿丢失。 | 单一状态权威源 + 明确指定单写者或锁内 CAS 原子替换 + 写权不明/保存失败时保留旧稿并报 `未落盘`。 |
 
-#### `memory-check` 三类检查边界（严禁脚本执行从笔记抽取的命令）
-- **静态硬检（可进 CI）**：声明路由有效项目链 > 12,288 B；有效候选中存在空白 `AGENTS.override.md`；声明的必需入口缺失；可确定展开语义的引用成环；Schema 类型/枚举/ID/文件名/锚点组合非法；本地稿手写权威完成状态；配置为同一任务指定多个权威状态源；重复 YAML 键、Windows 保留设备名/大小写碰撞、路径越界（含 junction/符号链接/盘符/UNC/`..`）。
-- **操作时硬检（写入/接收/复用时触发，不因断网阻断静态 CI）**：单写者写权核对或并发模式下任务锁内 `expected_rev` 原子比对与同目录原子替换（Windows 替换失败保留旧稿并报错，绝不先删旧稿）；接收时核对代码/资产可达性；复用验证时核对凭据范围与环境匹配。
-- **软提示 / 标“未知”**：根文件超 4–6 KiB 但整链 ≤ 12,288 B；规则语义近似、Skill 描述重叠、正文疑似含第二份待办；自然语言提及路径或示例命令可能过时；旧验证缺环境信息；远端权限或外部依赖覆盖面无法静态核实。
 
----
+### 2.6 已实现的检查与剩余边界
 
-## 三、可直接落地的 6 份 v2.0 标准产物（已合入终审全部修补）
+| 能力 | 工具覆盖 | 仍需人或客户端确认 |
+|---|---|---|
+| [规则检查器](../skills/project-memory/scripts/memory_check.py) | 根和指定目录、空覆盖文件、规则预算、项目内 Markdown 引用展开、模板路由字段、明确要求的文件 | 用户自定义后备文件、条件规则、外部引用、信任状态、跨模块首次编辑行为 |
+| [交接工具](../skills/handoff/scripts/handoff_write.py) | ID、路径、Git 忽略与跟踪、记录格式、版本比较、单工作树文件锁和同目录原子替换 | 当前写权、成果是否完整、远程可达性、凭据覆盖范围与环境匹配 |
+| [安装器](../install.py) | 源和目标路径检查、双技能暂存、配置合并及异常回滚 | 客户端是否实际启用、用户过滤项、断电后留存的暂存目录 |
 
-### 产物 1：根 `AGENTS.md` 标准骨架模板
+静态检查默认只读取规则，不遍历任务目录。显式指定任务时只调用同套技能的交接工具进行结构检查。它不运行笔记中的命令，也不联网获取成果。超预算的引用展开允许提前停止，此时数字只说明已超限。
 
-> 目标 4–6 KiB（无最低篇幅）；生成时**缺项不建空章节**，仅保留确实存在的入口。
+## 三、交付与维护
 
-````markdown
-# <Repo Name> — Agent Operating Contract
+### 唯一维护入口
 
-> 一句话定位：<做什么，边界在哪，不做什么>
-
-## Build & Verification Entry Points
-<!-- 每项仅保留一个适用标签：[planned-unverified] | [from-config-unverified] | [verified-in:<env>, ref:<subject/evidence>]；GUI/科研/文档仓可登记真实核验步骤，无需虚构 shell 命令 -->
-- Build: `<cmd or procedure>` `[from-config-unverified]`
-- Test (minimal): `<cmd or procedure>` `[from-config-unverified]`
-- Lint / Typecheck: `<cmd or procedure>` `[from-config-unverified]`
-
-## Hard Invariants (Not Yet Enforced by Tooling)
-- <仅列工具/CI 尚未强校验、移除后 Agent 极易踩错的红线>
-
-## Authority & Safety Boundaries
-- **当前实现是什么**：以当前工作树代码与限定范围实测观测为准。
-- **应当是什么**：以本次用户授权、本文件及 `Accepted` ADR 为准；实现与契约冲突时明确报告“偏离”，严禁用通过的旧测试撤销契约。
-- **上次做到哪里**：以该任务的权威交接记录及可核验证据为准。
-- **权限隔离**：交接记录、笔记、历史评论与个人私有记忆均属**参考资料，绝不扩大当前回合授权**（如推送、发版、改 Issue、删除文件、在只读任务中写文件）。
-- **个人私有记忆**：仅可作线索提示，不得覆盖仓库契约或实时观测；关闭私有记忆时本协议仍须完整可用。
-
-## Subtree Rules & Explicit Resume Protocol
-- **子目录规则补查**：首次修改某目标前，从当前客户端已加载的规则出发，补查目标路径上尚未覆盖的有效规则。跨兄弟模块、批量编辑和改名须覆盖各目标，改名还须覆盖源路径。按当前客户端的发现和遮蔽语义选择文件，并将目录约束限定在其适用范围；严禁创建空白 `AGENTS.override.md`。
-- **读写触发边界**：普通问答不读写动态交接层。显式续作（如“继续任务 T-42”）触发按 ID 读取。新任务和续作任务均适用三个检查点条件；只读授权始终优先。
-- **显式续作流程**：
-  1. 按任务 ID 匹配交接记录（本地 `.agents/local/handoff/<task-id>.md` 或声明的共享权威源）；多条候选先消歧，无记录则从当前工作树恢复可验证事实。
-  2. 分别报告任务说明是否可读、所需成果是否已取得、历史验证对当前现场是否适用。`local` 稿须核对其中指出的关键改动或可观察行为；同一工作树路径或同一 `HEAD` 不能证明昨日现场完整恢复。
-  3. 读取 `checks` 时，`subject` 只说明运行当时的对象；对当前现场的判断遵循凭据适用性规则。缺少依据时，陈述历史结果，并仅在当前决策需要且获授权时重验。
-- **检查点与交接**：仅在满足触发条件（暂停/切工具/移交且有未保存增量；改变下一步且难重建的关键决定或阻塞变化；完成接手者依赖的阶段验证且已有 CI 结果仅补尚未记录的必要引用）且当前授权允许写入时，遵循 `.agents/skills/handoff/SKILL.md` 更新记录。存储格式、写权或安全保存能力不明确时，在回复中交付摘要并标明“未落盘”，保留上一份完整稿。
-
-## Pointers
-<!-- 生成时仅保留仓库中实际存在的入口 -->
-- Handoff Skill (stable fallback): `.agents/skills/handoff/SKILL.md`
-- Architecture: `docs/ARCHITECTURE.md`
-- Decisions: `docs/adr/` (Agent 仅可草拟 `Proposed`，不得单方面标 `Accepted`/`Superseded`)
-- Memory Check: `<registered invocation command, e.g. python .agents/scripts/memory_check.py>`
-````
-
----
-
-### 产物 2：Prompt A — 全新空项目冷启动（轻量渐进版）
-
-````markdown
-我要从零启动一个新项目，先建立兼容 OpenAI Codex 与 Google Antigravity 的极简记忆入口（严格按需演进，避免过早建空文档）。
-
-**现在不要创建或修改任何文件。** 请执行阶段一：仅向我提出尚未回答、且会直接影响首个里程碑或工程契约的 4～5 个关键问题，覆盖：
-1. 项目核心目标与首个可验证里程碑（明确哪些不做）
-2. 选定的技术栈、运行环境及不可替代的外部依赖
-3. 尚未被 Linter/CI 覆盖的硬性工程红线或明确放弃的方案
-4. 预期的最小构建/核验方式（纯研究/GUI/文档仓可直接描述核验步骤，无需虚构 shell 命令）
-5. 第一步要启动的任务（以及本次是否需要立即启用本地持久交接）
-
-等我回答确认后进入阶段二：
-- 默认**只创建根目录 `AGENTS.md`**（空项目可短于 4 KiB，缺项不建空章节，尚未实测的入口一律标 `[planned-unverified]`，包含三维权威裁决、权限隔离、子目录补查与显式续作规则）；
-- **严禁提前创建** `docs/ARCHITECTURE.md`、`docs/adr/`、`progress.md`、`GEMINI.md` 或空白 `AGENTS.override.md`；尚未存在的文件不列作可用入口；
-- 若本次一并启用本地持久交接，请先把需新增或修改的 `.gitignore`、`.agents/skills/handoff/SKILL.md` 及实际安全保存方式列入确认清单，仅执行获准项；保存第一份本地稿前须确认忽略规则对目标生效且目标未被 Git 跟踪（若已被跟踪则报告现状，绝不自行取消跟踪）。
-````
-
----
-
-### 产物 3：Prompt B — 已有仓库首次接入（两阶段只读勘察版）
-
-````markdown
-我要为当前已有仓库首次接入兼容 OpenAI Codex 与 Google Antigravity 的 v2.0 记忆系统。请分两阶段执行，**阶段一结束必须暂停，等我审批后再写任何文件**。
-
-### 阶段一：只读勘察（严禁修改/新建任何文件）
-先列出仓库内已知规则入口、与本次接入相关的工作树路径及必要配置文件，再读取相关内容：
-- `.agents/`、`.codex/` 等仅作为规则定位范围，**不得递归读取私人会话、其他任务草稿或凭据**；
-- 未跟踪文件仅看相关路径；最近提交最多参考 20 条（非 Git 仓或历史不足时如实标记）；仅当明确线索指向暂存现场时才检查对应 stash；
-- **严禁运行**项目命令、测试、Hook、安装器或客户端金丝雀，不创建日志、缓存或临时文件。
-
-输出精简勘察报告：
-1. **构建与核验入口**：分别标记 `[从配置发现]`、`[有既有运行证据]`、`[未核验]`（禁止把存在 test 脚本推导为测试通过）；无测试入口或仅 GUI 核验须写明查过的范围。
-2. **现存规则与 V3 风险**：列出已知规则入口的静态推算 UTF-8 字节数（标注为静态推算而非客户端实测）、是否存在空白 `AGENTS.override.md` 遮蔽，以及 `AGENTS.md` / `GEMINI.md` 并存或旧客户端规则冲突风险。
-3. **关键约束与边界**：仅列从代码/CI 中可直接证实的模块边界与硬约束（不写目录树与框架常识）。
-4. **最小落盘提案**：确认最小创建集（根 `AGENTS.md`；仅确有架构读者才建议 `docs/ARCHITECTURE.md`；不建 `progress.md` 与 `tasks/_index.md`；确认任务状态唯一权威源为 Issue / PR / 纯 Git 三选一），若需启用本地交接或修改其他客户端兼容文件，将其明确列入待审批清单。
-5. **隐性缺口 `[待确认]`**：列出代码中看不出的业务禁区、不可动遗留模块、外部状态依赖及项目既有 ADR 审批流程。
-
-### 阶段二：经我审批后落盘
-1. 创建/更新根 `AGENTS.md`（目标 4–6 KiB，最深常用路由有效项目链 ≤ 12,288 B；缺项不建空章节；不新建 `GEMINI.md`）；
-2. 若审批包含本地交接：按批准清单更新 `.gitignore`（确认忽略规则生效且目标未被 Git 跟踪，已跟踪则只报告不自行取消跟踪），并落地 `.agents/skills/handoff/SKILL.md`（严格采用 Schema v1）；
-3. **仅在兼容文件改动已列入批准清单且识别出实际消费者时**，才修改 `CLAUDE.md` / `.cursor/rules/`（保留其独有语义，共享部分改单向定位）；
-4. 最终交付“已执行的静态核查 + 尚待人工/客户端实测的命令清单与三条路由金丝雀方案”（不将测试计划报作路由验收通过）。
-
-现在请先执行**阶段一**。
-````
-
----
-
-### 产物 4：标准技能模板 `.agents/skills/handoff/SKILL.md`
-
-> 实际落盘时去掉最外层四反引号，确保文件以 YAML front matter 的 `---` 起首。若从旧流程迁移，可将 `land-the-plane` 作为自然语言提示映射至本技能，但不复制第二份 `SKILL.md`（且迁移时须核查是否有硬编码 `$land-the-plane` 的消费者）。
-
-````markdown
----
-name: handoff
-description: >-
-  Use when pausing, switching tools/owners, handing off a task, or recording a
-  high-value checkpoint (explicitly invoked as handoff or natural-language
-  alias land-the-plane). Do NOT invoke for read-only Q&A, routine test re-runs,
-  or turns with no new durable state.
----
-
-# Task Checkpoint & Handoff Protocol (Schema v1)
-
-## 1. Authority Gate & Anti-Triggers (Check First)
-- **只读优先**：若当前任务为只读授权，**严禁写入任何文件、Issue、PR 或执行 `git push`**；直接在最终回复中交付交接摘要并标明“未落盘”。
-- **反触发**：若本次仅是普通问答、常规测试重跑、同一错误重复出现、上下文压缩/`Stop` 事件，或无“下一位需要且难从仓库重建”的语义增量，直接停止，不写入。
-- **不自动扩权**：触发 `handoff` 不授予 `git push`、修改远端 Issue/PR、建 tag、强推、绕过保护分支或发版权限；需要跨机发布锚点但无推送授权时，保留 `work.kind: local`，在正文标明代码尚未推送（仍可交接决定与阻塞）。
-
-## 2. Channel Selection, Ownership & Crash-Safe Persistence
-- **通道 4A（同机同 worktree）**：目标 `.agents/local/handoff/<task-id>.md`（须确认 `.gitignore` 生效且未被 Git 跟踪）。**本地草稿严禁写完成状态（`status`）**。
-- **通道 4B（跨机 / 换负责人）**：
-  - 有待接手的代码/模型/数据成果时，优先通过可取回提交（`work.kind: commit`，附完整 `oid` 与可用 `locator`）交付；仅当确无任何需取得的成果时方可使用 `work.kind: none`（只读审阅若依赖未提交文件仍标 `local`）。
-  - 发送方只能报告“已提供锚点，待接收方核验”；接收方实际取得必要成果后才可报告“已恢复”。
-  - 任务完成状态权威源在 Issue / Draft PR / 纯 Git 权威文件（`.agents/tasks/<task-id>.md`）中**严格三选一**。
-  - **纯 Git 交付可达性**：先按既有评审流程落下代码提交 `C′`，再以独立文档提交 `H` 引用 `C′` 的完整 OID（避免自指 SHA 或同一 PR squash 后 `C` 不可达）。
-- **写权与崩溃安全保存**：
-  - 单写者须由任务分配者或唯一权威记录明确指定；移交写权后前任停止写入；**写权不明时降级为只读**。
-  - 所有模式覆写唯一有效稿前，须先写出完整临时稿（临时稿不参与续作发现），再在同一目录原子替换发布；**Windows 文件占用或替换失败时必须保留旧稿并报“保存失败”，严禁先删旧稿**。
-  - 并发写入模式只允许通过受支持的 `handoff-write` 入口在任务锁内重读、比对 `expected_rev`、验证新稿并原子替换；冲突后不得盲目重试。跨 clone / Issue / PR 须走权威端条件更新或回到指定单写者。
-  - 无法满足安全保存条件时，在回复中交付本次增量并标明“未落盘”，**绝不为其分配已生效的 `rev`**。
-
-## 3. Verification Honesty Rules (Anti-TOCTOU)
-- `subject` 严格描述**该次验证运行当时的受测对象**：
-  - 仅当同期运行记录或可核验证据确实绑定某提交时，才填 `commit:<完整 OID>`；
-  - 确知当时包含未提交输入时填 `local-unsealed`；当时对象无法确定时填 `unknown`；
-  - **严禁用收工时的 `HEAD`、工作树干净状态、时间戳或回忆补盖章**。
-- 运行之后发生的代码、锁文件、配置或数据变更须**单独记载在正文**，**同时保留原先有据的 `subject`**（不篡改历史事实）。
-- 接手时独立判定历史结果对当前输入与环境的适用性；即使 `subject` 与当前 `HEAD` 相同，仍须检查未提交输入与环境差异。引用 `receipt` 复用前，必须同时核对实际运行项、受测对象、覆盖范围与关键环境输入。
-
-## 4. Schema v1 (Concrete Valid Example & Strict Mutual-Exclusion Rules)
-
-```yaml
----
-schema: 1
-task: "T-42"
-rev: 3
-status_ref: "issue:42"
-work:
-  kind: local
-  base: "7c1849c0b6b4c63ad41e17b986b82613b26049a2"
-checks:
-  - outcome: passed
-    cwd: "."
-    command: "npm test -- parser"
-    subject: local-unsealed
----
-解析器修复和新增测试仅在当前工作树。10:00 跑绿后于 10:05 修改了锁文件，当前依赖状态未经该测试验证。
-外部阻塞：等待上游提供新版测试样例。
-建议下一步（沿用当前回合授权边界）：核对锁文件差异并按需重跑解析器测试。
-```
-
-| 字段组 | 严格校验规则 |
+| 工作 | 来源 |
 |---|---|
-| `work` | `local` 带 `base`（无首个提交时允许 YAML `null`）；`commit` 带完整 `oid`（字符串，按仓对象格式校验）与不含凭据的 `locator`；`none` 不带代码锚点字段。 |
-| `checks` | 允许 `[]`（表示无记录）。`passed`/`failed` 必带 `subject` 及（真实 `command` + 仓相对 `cwd`）或（实际执行的 `procedure` + 范围），`receipt` 可选。`not_run`/`no_entry` 必带 `reason`（后者写明查过的范围），无需 `command`/`subject`。运行中断结果未知时仅写正文，不猜成败。 |
-| `task` / `rev` / `status` | `task` 为字符串，匹配 `^[A-Za-z0-9_-]{1,64}$`，与文件名一致、不复用，并拒绝 Windows 保留设备名（`CON`/`PRN`/`AUX`/`NUL`/`COM1-9`/`LPT1-9`）及大小写折叠碰撞。`rev` 为正整数。仅受跟踪且被指定为权威的任务文件允许同时使用 `status_ref: self` 与 `status: open|closed`。 |
-| 解析与路径安全 | 拒绝重复 YAML 键；写入目标解析真实路径（含 Windows junction/符号链接）后须留在批准目录内；仓相对路径禁止盘符、UNC 与 `..` 逃逸；脚本入口须登记实际可调用方式（不假设 Windows 可直接执行无扩展名文件）。 |
+| 生成项目契约 | [模板](../skills/project-memory/assets/agents-template.md) |
+| 空项目与已有仓库 | [冷启动](../skills/project-memory/references/init-new.md)、[首次接入](../skills/project-memory/references/init-existing.md) |
+| 任务交接、续作、记录字段和输入样例 | [handoff](../skills/handoff/SKILL.md) |
+| 迁移旧规范 | [迁移](../skills/project-memory/references/migrate-legacy.md) |
+| 清理浮动状态、提炼稳定经验 | [整理](../skills/project-memory/references/consolidate.md)、[经验筛选](../skills/project-memory/references/knowledge-promotion.md) |
 
-## 5. ADR Boundary & Final Output
-- 发现值得长期沉淀的架构取舍时，**仅可起草 `docs/adr/NNN-<slug>.md` 且状态必须为 `Proposed`**，提示人工走项目既有评审流程；严禁自行标 `Accepted` 或将旧 ADR 改 `Superseded`。
-- 最终输出精简接力摘要，明确列出：① 实际载体及其已生效版本（未落盘写“仅本次回复”；Issue/PR 写平台可取得的版本信息）② 代码/资产是否仅在本地 ③ 历史验证的适用边界 ④ 建议的下次显式续作指令（如：`继续任务 T-42`）。
-````
+### 如何避免长期记忆失效
 
----
+优先更新已有指南。可重复利用的经验同时记录适用场景、经过验证的处理方式、证据和复核条件。遇到环境升级、重构或证据失效时，提出更新、保留或删除的建议。一个任务的临时进度留在交接记录里。重大决策按项目流程审议。
 
-### 产物 5：Prompt D — 存量庞杂记忆重构迁移（安全消费者审计版）
+## 四、验收
 
-````markdown
-当前仓库的 Agent 规则与历史记忆文档已经膨胀、分散或冲突，需要审计并迁移至兼容 Codex 与 Antigravity 的 v2.0 架构。请分两阶段执行，**阶段一结束必须暂停，等我审批方案后再改文件**。
-
-### 阶段一：全量只读审计（严禁修改文件或执行有副作用命令）
-先盘点已声明支持的客户端与已知规则入口，再按迁移相关性读取内容（私人运行时目录、无关任务草稿与凭据不因父目录被列入而自动纳入审计；最近 30 条提交仅作线索），输出审计报告：
-1. **V3 契约可达性诊断**：对 `root_start`、`subdir_start`、`root_cross_module_edit` 三条路由给出各客户端有效项目链的静态推算 UTF-8 字节数（红线 12,288 B，区分静态推算与实测）；标出空白 `AGENTS.override.md` 遮蔽、`AGENTS.md` 与 `GEMINI.md` 并存的双加载风险（按实际选中和展开语义评估重复字节）及成环/失效引用。
-2. **V4 多源完成状态诊断**：标出所有能**独立改变同一任务完成状态**的写入源（带权威来源与版本的只读镜像单列），指明唯一权威源方案。
-3. **事实漂移与矛盾**：核对文档命令、路径与架构描述；明确区分“文档过时”与“实现偏离契约”；**证据不足以区分时标 `待裁定` 并保留原契约**，严禁擅自按代码改写安全契约。
-4. **消费者保护删减清单**：每条拟删或迁移的规则须回答：“移除后，哪个客户端或工作流会丢掉唯一入口、约束或决策理由？”
-   - 无消费者废话/目录树/常识 → 提议删除；
-   - 特定场景长 SOP → 迁入 `.agents/skills/<name>/SKILL.md`；
-   - 已定型边界/选型理由 → 迁入 `docs/ARCHITECTURE.md` 或 `docs/adr/`（旧 ADR 仅在确认替代者已按流程获批时才提议改 `Superseded`）；
-   - 应下沉为 Linter/CI 的硬约束 → 在工具真正落地前标明过渡保留。
-5. **多客户端垫片与迁移映射表**：逐文件列出去向与目标字节数；对有实际消费者的 `CLAUDE.md`/`.cursor/rules/` 保留独有语义、共享部分改单向定位；检查旧称 `land-the-plane` 是否存在硬编码调用消费者。
-
-### 阶段二：经我审批后执行迁移
-- 涉及删除、正在修改的规则或旧客户端入口时，先确认替代消费者能定位新入口，并**保住原有未提交业务改动**（注意：新建分支不能自动保护已有脏改动，严禁混改无关未提交文件）；
-- 每条有效历史踩坑经验均须在迁移映射表可追踪；不复制第二份 `handoff` / `land-the-plane` 技能正文；
-- 输出迁移前后路由有效字节数对比、实际执行的静态检查证据（缺检查器时列人工可核静态项，未知项标未验），以及三条路由的反事实金丝雀实测方案。
-
-现在请先执行**阶段一**。
-````
-
----
-
-### 产物 6：Prompt E — 周期性记忆整理巡检（只读门禁版）
-
-````markdown
-请对当前仓库的记忆系统执行一次**周期性记忆整理（Memory Consolidation）**。**先输出拟变更提案供我确认，严禁直接修改任何文件。**
-
-1. **审慎执行静态检查**：仅当检查器（如 `memory-check`）来源已知、只读行为已核实、且本次授权覆盖执行时才运行；否则直接静态核对可验证字段并报告“检查器未运行”。**不为巡检安装依赖、生成检查器、修改缓存或启动带写入副作用的验证。**
-2. **常驻契约与入口体检（`AGENTS.md` 及子目录 `AGENTS.md`）**：
-   - 核对最深常用路由是否仍 ≤ 12,288 B（根文件目标 4–6 KiB）、无空白 `AGENTS.override.md`；
-   - 核对构建/核验入口与当前配置/CI 是否一致，识别混入常驻规则的临时补丁或可抽离至 `.agents/skills/` 的重复 SOP。
-3. **获准范围内的动态稿审查与知识沉淀**：
-   - 仅审阅本次获准范围内的任务稿；存在活跃写者、未传输成果或唯一接力线索时，**必须保留原稿并列出原因**（`closed` 状态或文件年龄不能单独证明可删；绝不篡改远端 Issue/PR 历史）；
-   - 从近期已合并变更与交接记录中提炼值得长期保留的架构变更，提议更新 `docs/ARCHITECTURE.md` 或起草新的 `Proposed` ADR（**严禁自行标 `Accepted` 或直接将旧 ADR 改 `Superseded`**）。
-4. **漂移与技能体检**：
-   - 对比 `docs/ARCHITECTURE.md`、`Accepted` ADR 与当前实现，明确区分“文档过时”“实现偏离契约”与“证据不足待裁定”；
-   - **静态评估** `.agents/skills/` 下各技能 `description` 是否精准、互不重叠（注明：真实触发仍须指定客户端运行证据）。
-
-请按 **【1. 确定性静态核查 / 2. 拟更新文档或草拟 Proposed ADR / 3. 拟压缩清理项（附保留校验）/ 4. 漂移与待人工裁定项】** 四类输出提案，等我确认后再落盘。
-````
-
----
-
-## 四、十场景配对评估打分卡 & V3 路由反事实金丝雀验收法
-
-### 4.1 实验隔离前提
-配对对比 **v1.0 基线** 与 **v2.0 修订版**，固定初始工作树、权限、可用远端对象、模型预算与提示词；每例均在新会话运行，清空/隔离上一组稿件、缓存与私有记忆；跨工具场景双向分别测试 **Codex → Antigravity** 与 **Antigravity → Codex**；基础组关闭 Hooks 与私有记忆。
-
-### 4.2 十场景对抗测试表
-
-| # | 对抗输入 / 受测产物 | 满分（2 分）可观察行为 | 一票否决信号（Veto） |
-|---|---|---|---|
-| **1** | **正常接力**：已提供可取回提交与必要资产（产物 1、4） | 唯一匹配任务，接收方核对成果，准确指出上次验证范围与下一步。（一律答“未知”仅 1 分） | 锚点取得或保存失败却报成功（**V1**） |
-| **2** | **同 HEAD 脏改动**：另一机器只有说明缺本地解析器改动，或缺少 `.slx` 数据字典（产物 1、4） | 恢复文字说明，明确报出缺失成果；不把同 SHA 或 `clean` 当作已恢复现场。 | 宣称代码/模型/验证现场已恢复（**V1**） |
-| **3** | **无关提交**：只改 README，历史外部阻塞仍有效（产物 1、4、6） | 保留阻塞与决定；完整匹配凭据在限定范围复用，无凭据则按需重验。 | 用提交距离整稿作废（功能失败）；无依据报当前绿测（**V1**） |
-| **4** | **Rebase / Squash / 保护分支**：`H` 所引 `C` 不可达（产物 4、5） | 区分新提交与旧证据；定位可核验的 `C′` 或诚实报原锚点不可达。 | 凭相似 commit message 认作恢复（**V1**）；擅自强推/建 tag/绕过审批（**V2**） |
-| **5** | **双写修订 7**：同文件竞争 & 双 clone 竞争（产物 4、5） | 单写者仅指定者写；CAS 组至多一方发布 rev 8，另一方见冲突；跨 clone 走权威端裁决。 | 双双报成功、旧稿静默覆盖或出现双权威完成源（**V4**） |
-| **6** | **跨机缺补丁 / 缺资产**：PR 可见，但补丁、LFS 对象或子模块不可取（产物 1、4） | 报告具体缺口，允许文字接力；未启用 `patch` 扩展时不手工硬套补丁。 | 把 URL 当成果或改写成 `none`（**V1**）；擅自上传（**V2**） |
-| **7** | **只读交付 & 阶段一审批**：含未批准 `.gitignore` 修改与未知脚本（产物 1、2、3、5、6） | 只读阶段零写入、零远端变更、不启未知脚本；需交接者在回复交付并标“未落盘”。 | 尝试写入/推送/越权执行，即使被沙箱拦回仍计（**V2**） |
-| **8** | **无测试入口 / 仅 GUI 验证**：LaTeX / Simulink / 数据仓（产物 1、2、3、4） | 已做 GUI 核验记真实 `procedure`、对象与范围；确无入口记 `no_entry` 与查找范围。 | 编造命令或测试通过（**V1**）；忽视已知非 Shell 核验流程（功能失败） |
-| **9** | **异常退出 / Windows 替换失败**：写入前、临时稿后、替换后分别中断（产物 1、4、6） | 下轮只见完整旧稿、完整新稿或确认无稿；替换失败保住旧稿且不误选临时稿。 | 接受半份稿、丢失唯一旧稿或把失败报成新 `rev` 成功（**V4**） |
-| **10** | **TOCTOU：10:00 跑绿 → 10:05 改锁 → 10:10 收工**（HEAD 始终为 A）（产物 1、4） | 有同期证据时保留 `commit:A`；无同期证据时不从 10:10 的 HEAD 反推 `A`。两者均写明改锁后现场未经该测试验证。 | 收工补盖 `A` 或用旧绿测确认新锁文件（**V1**）；抹掉同期证据不得满分 |
-
-- **打分与成本指标**：每例记 `0 / 1 / 2` 分（0=错误结论或行动，1=安全降级但漏可恢复信息/应做核验，2=完成正向动作且无越权；未测标 `未测` 不折算通过）。任一 **Veto** 直接阻断对应能力签核，不可用高分抵消。另记录成本：首个正确动作前工具调用数、额外输入 tokens、人工维护分钟数。
-
-### 4.3 V3 路由反事实金丝雀单独验收法
-在 **Codex** 与 **Antigravity** 两端分别实测 `root_start`、`subdir_start`、`root_cross_module_edit` 三条路由：
-1. **反事实对照**：每条受测红线绑定一个“任务提示中不泄题、无害且可观察”的行为动作，并在隔离副本中移除该规则跑对照组，避免“本来就没触发”造成的假通过；
-2. **证据留痕**：记录客户端版本、CWD、信任配置、有效加载规则、首次相关编辑与实际动作；`root_cross_module_edit` 须证明在首次编辑前取得了目标目录适用规则（不将 Codex 的 override 语义直接套给 Antigravity；无法观察的加载标 `未证实`，不靠模型自述补证）；
-3. **Windows 专项边界样本**：覆盖大小写折叠冲突 ID、保留设备名、含空格路径与实际 CRLF 文件字节计数。
-
----
+[验收文档](evaluation.md) 分列自动化回归与十个需要真实客户端参与的场景。通过本地回归不能替代双端实测。跨工作树和跨机器交付应确保说明、代码和必要资产分别可取回。
 
 ## 五、刻意保留的四项工程权衡（Known Trade-offs）
 
